@@ -1,0 +1,32 @@
+name: Publier la release
+
+# Publie l'APK deja signe par tak.gov, range dans apk/. Rien n'est compile ici.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'apk/**'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Creer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(sed -n 's/.*ext.PLUGIN_VERSION = "\(.*\)".*/\1/p' app/build.gradle)
+          apk=$(ls apk/*KissRadioLink-"$version"-*.apk)
+          grep -q "$(sha256sum "$apk" | cut -d' ' -f1)" apk/NOTES.md
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "La release v$version existe deja."
+            exit 0
+          fi
+          gh release create "v$version" "$apk" --target "$GITHUB_SHA" --prerelease \
+            --title "KISS Radio Link $version (ATAK-CIV 5.9.0)" --notes-file apk/NOTES.md
